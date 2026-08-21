@@ -58,24 +58,33 @@
                     <option value="b4">B4 (250 x 353 mm)</option>
                     <option value="b5">B5 (176 x 250 mm)</option>
                     <option value="custom">Custom Size</option>
+                    <option value="custom_a">Custom 'A' Series (A0, A1...)</option>
+                    <option value="custom_b">Custom 'B' Series (B0, B1...)</option>
+                    <option value="custom_ansi">Custom 'ANSI' Series (A, B...)</option>
                 </select>
             </div>
 
-            <!-- Custom Dimensions -->
-            <div id="customSizeGroup" class="flex gap-3 opacity-50 pointer-events-none transition-opacity">
-                <div class="flex-1">
-                    <label class="block text-xs font-medium text-gray-500 mb-1">Width</label>
-                    <div class="flex rounded-md shadow-sm">
-                        <input type="number" id="pageWidth" value="8.5" step="0.1" class="w-full rounded-l-md border border-gray-300 p-2 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none">
-                        <span class="inline-flex items-center rounded-r-md border border-l-0 border-gray-300 bg-gray-50 px-3 text-sm text-gray-500 dimUnit">in</span>
+            <!-- Custom Series Dynamic Input -->
+            <div id="dynamicSeriesGroup" class="hidden flex gap-3 transition-opacity">
+                <div class="flex-1 w-full">
+                    <label id="dynamicSeriesLabel" class="block text-xs font-medium text-gray-500 mb-1">Series Size (e.g., 4 for A4)</label>
+                    <div class="flex rounded-md shadow-sm w-full">
+                        <span id="dynamicSeriesPrefix" class="inline-flex items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-50 px-3 text-sm text-gray-500 font-bold">A</span>
+                        <input type="text" id="dynamicSeriesInput" value="4" class="w-full rounded-r-md border border-gray-300 p-2 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none uppercase" placeholder="4">
                     </div>
+                    <p id="dynamicSeriesResult" class="text-[10px] text-gray-400 mt-1 mt-1 break-words"></p>
+                </div>
+            </div>
+
+            <!-- Custom Dimensions -->
+            <div id="customSizeGroup" class="flex gap-3 opacity-50 pointer-events-none transition-opacity hidden">
+                <div class="flex-1">
+                    <label class="block text-xs font-medium text-gray-500 mb-1">Width (<span class="dimUnit">in</span>)</label>
+                    <input type="number" id="pageWidth" value="8.5" step="0.1" class="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2 outline-none">
                 </div>
                 <div class="flex-1">
-                    <label class="block text-xs font-medium text-gray-500 mb-1">Height</label>
-                    <div class="flex rounded-md shadow-sm">
-                        <input type="number" id="pageHeight" value="11" step="0.1" class="w-full rounded-l-md border border-gray-300 p-2 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none">
-                        <span class="inline-flex items-center rounded-r-md border border-l-0 border-gray-300 bg-gray-50 px-3 text-sm text-gray-500 dimUnit">in</span>
-                    </div>
+                    <label class="block text-xs font-medium text-gray-500 mb-1">Height (<span class="dimUnit">in</span>)</label>
+                    <input type="number" id="pageHeight" value="11" step="0.1" class="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2 outline-none">
                 </div>
             </div>
 
@@ -171,6 +180,8 @@
             pageSize: 'letter',
             customW: 8.5,
             customH: 11,
+            dynamicSeriesType: null, // 'a', 'b', or 'ansi'
+            dynamicSeriesValue: '4', // Default to 4 for A4/B4, or 'A' for ANSI
             hRulers: 1,
             vRulers: 1,
             drawGrid: false
@@ -181,6 +192,11 @@
         const ctx = canvas.getContext('2d');
         const pageSelect = document.getElementById('pageSize');
         const customSizeGroup = document.getElementById('customSizeGroup');
+        const dynamicSeriesGroup = document.getElementById('dynamicSeriesGroup');
+        const dynamicSeriesLabel = document.getElementById('dynamicSeriesLabel');
+        const dynamicSeriesPrefix = document.getElementById('dynamicSeriesPrefix');
+        const dynamicSeriesInput = document.getElementById('dynamicSeriesInput');
+        const dynamicSeriesResult = document.getElementById('dynamicSeriesResult');
         const pageWidthInput = document.getElementById('pageWidth');
         const pageHeightInput = document.getElementById('pageHeight');
         const dimUnits = document.querySelectorAll('.dimUnit');
@@ -196,10 +212,43 @@
         // Setup initial listeners
         pageSelect.addEventListener('change', (e) => {
             state.pageSize = e.target.value;
+            state.dynamicSeriesType = null;
+            
+            // Hide specific groups by default, show them based on selection
+            customSizeGroup.classList.add('hidden', 'opacity-50', 'pointer-events-none');
+            dynamicSeriesGroup.classList.add('hidden');
+            
             if (state.pageSize === 'custom') {
-                customSizeGroup.classList.remove('opacity-50', 'pointer-events-none');
+                customSizeGroup.classList.remove('hidden', 'opacity-50', 'pointer-events-none');
+            } else if (state.pageSize.startsWith('custom_')) {
+                dynamicSeriesGroup.classList.remove('hidden');
+                state.dynamicSeriesType = state.pageSize.split('_')[1];
+                
+                // Update UI based on series type
+                if (state.dynamicSeriesType === 'a') {
+                    dynamicSeriesPrefix.textContent = 'A';
+                    dynamicSeriesLabel.textContent = 'A Series Size (e.g., 4)';
+                    dynamicSeriesInput.value = state.dynamicSeriesValue = '4';
+                    dynamicSeriesInput.type = 'number';
+                    dynamicSeriesInput.min = '0';
+                } else if (state.dynamicSeriesType === 'b') {
+                    dynamicSeriesPrefix.textContent = 'B';
+                    dynamicSeriesLabel.textContent = 'B Series Size (e.g., 5)';
+                    dynamicSeriesInput.value = state.dynamicSeriesValue = '5';
+                    dynamicSeriesInput.type = 'number';
+                    dynamicSeriesInput.min = '0';
+                } else if (state.dynamicSeriesType === 'ansi') {
+                    dynamicSeriesPrefix.textContent = 'ANSI ';
+                    dynamicSeriesLabel.textContent = 'ANSI Series Size (A-E)';
+                    dynamicSeriesInput.value = state.dynamicSeriesValue = 'A';
+                    dynamicSeriesInput.type = 'text';
+                    dynamicSeriesInput.maxLength = 1;
+                }
+                updateDynamicSeriesResult();
             } else {
-                customSizeGroup.classList.add('opacity-50', 'pointer-events-none');
+                // It's a standard preset, show it in the custom dimensions box but disabled, 
+                // so the user knows what size it actually is.
+                customSizeGroup.classList.remove('hidden');
                 let preset = PRESETS[state.pageSize];
                 
                 // Convert preset (in inches) to current active display unit for inputs
@@ -213,6 +262,94 @@
             }
             updateCanvas();
         });
+        
+        dynamicSeriesInput.addEventListener('input', (e) => {
+            let val = e.target.value.toUpperCase();
+            if (state.dynamicSeriesType === 'ansi') {
+                // Ensure valid ANSI letter A-E
+                val = val.replace(/[^A-E]/g, '');
+                e.target.value = val;
+            } else {
+                // Ensure valid number for A/B series
+                 val = val.replace(/[^0-9]/g, '');
+            }
+            state.dynamicSeriesValue = val;
+            updateDynamicSeriesResult();
+            updateCanvas();
+        });
+        
+        const updateDynamicSeriesResult = () => {
+             const dims = calculateDynamicSeriesDimensions();
+             if (dims) {
+                 const unitStr = state.unit === 'in' ? 'in' : 'cm';
+                 let displayW, displayH;
+                 if (state.unit === 'in') {
+                     displayW = dims.wInches.toFixed(2);
+                     displayH = dims.hInches.toFixed(2);
+                 } else {
+                     displayW = (dims.wInches * 2.54).toFixed(2);
+                     displayH = (dims.hInches * 2.54).toFixed(2);
+                 }
+                 dynamicSeriesResult.textContent = `Calculated: ${displayW} x ${displayH} ${unitStr}`;
+             } else {
+                  dynamicSeriesResult.textContent = `Invalid input`;
+             }
+        };
+
+        const calculateDynamicSeriesDimensions = () => {
+            if (!state.dynamicSeriesType || state.dynamicSeriesValue === '') return null;
+            
+            let wInches = 0;
+            let hInches = 0;
+
+            if (state.dynamicSeriesType === 'a') {
+                const n = parseInt(state.dynamicSeriesValue);
+                if (isNaN(n)) return null;
+                // A0 is defined as 841 x 1189 mm. We convert directly to inches.
+                let wMm = 841;
+                let hMm = 1189;
+                for (let i = 0; i < n; i++) {
+                    let nextW = Math.floor(hMm / 2);
+                    let nextH = wMm;
+                    wMm = nextW;
+                    hMm = nextH;
+                }
+                wInches = wMm / 25.4;
+                hInches = hMm / 25.4;
+            } 
+            else if (state.dynamicSeriesType === 'b') {
+                const n = parseInt(state.dynamicSeriesValue);
+                if (isNaN(n)) return null;
+                // B0 is defined as 1000 x 1414 mm.
+                let wMm = 1000;
+                let hMm = 1414;
+                for (let i = 0; i < n; i++) {
+                    let nextW = Math.floor(hMm / 2);
+                    let nextH = wMm;
+                    wMm = nextW;
+                    hMm = nextH;
+                }
+                wInches = wMm / 25.4;
+                hInches = hMm / 25.4;
+            }
+            else if (state.dynamicSeriesType === 'ansi') {
+                const letter = state.dynamicSeriesValue;
+                // Base is ANSI A (Letter)
+                const base = { w: 8.5, h: 11 };
+                
+                switch (letter) {
+                    case 'A': wInches = base.w; hInches = base.h; break;
+                    case 'B': wInches = base.h; hInches = base.w * 2; break; // 11x17 (Ledger/Tabloid)
+                    case 'C': wInches = base.w * 2; hInches = base.h * 2; break; // 17x22
+                    case 'D': wInches = base.h * 2; hInches = base.w * 4; break; // 22x34
+                    case 'E': wInches = base.w * 4; hInches = base.h * 4; break; // 34x44
+                    default: return null;
+                }
+            }
+            
+            return { wInches, hInches };
+        }
+
 
         pageWidthInput.addEventListener('input', (e) => {
             state.customW = parseFloat(e.target.value) || 1;
@@ -249,6 +386,9 @@
                 unitCmBtn.className = "flex-1 bg-indigo-600 text-white border border-indigo-600 rounded-r-lg py-2 text-sm font-medium transition-colors";
                 unitInchesBtn.className = "flex-1 bg-white text-gray-700 border border-gray-300 rounded-l-lg py-2 text-sm font-medium hover:bg-gray-50 transition-colors";
             }
+            if (state.dynamicSeriesType) {
+                 updateDynamicSeriesResult();
+            }
             updateCanvas();
         };
 
@@ -282,7 +422,14 @@
         const drawCanvas = () => {
             // Determine dimensions in inches first (as base standard)
             let wInches, hInches;
-            if (state.pageSize === 'custom') {
+            
+            if (state.pageSize.startsWith('custom_')) {
+                const dims = calculateDynamicSeriesDimensions();
+                if (!dims) return; // Wait for valid input
+                wInches = dims.wInches;
+                hInches = dims.hInches;
+            }
+            else if (state.pageSize === 'custom') {
                 wInches = state.unit === 'in' ? state.customW : state.customW / 2.54;
                 hInches = state.unit === 'in' ? state.customH : state.customH / 2.54;
             } else {
@@ -593,7 +740,9 @@
                 drawCanvas();
             }, 50);
         };
-
+        
+        // Initialize dynamic sizing result display correctly
+        updateDynamicSeriesResult();
 
         const showToast = (msg) => {
             const toast = document.getElementById('toast');
