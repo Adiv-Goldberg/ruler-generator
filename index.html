@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Precise Ruler Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Hide number input spinners */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none; margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        /* Canvas container checkboard pattern for contrast */
+        .canvas-bg {
+            background-color: #e5e7eb;
+            background-image: linear-gradient(45deg, #d1d5db 25%, transparent 25%), 
+                              linear-gradient(-45deg, #d1d5db 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #d1d5db 75%), 
+                              linear-gradient(-45deg, transparent 75%, #d1d5db 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen overflow-hidden flex flex-col md:flex-row text-gray-800">
+
+    <aside class="w-full md:w-80 bg-white border-r border-gray-200 flex flex-col shadow-lg z-10 h-1/2 md:h-full overflow-y-auto">
+        <div class="p-6 border-b border-gray-100">
+            <h1 class="text-xl font-bold text-indigo-600 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5" />
+                </svg>
+                Ruler Generator
+            </h1>
+        </div>
+
+        <div class="p-6 flex-1 flex flex-col gap-6">
+            <!-- Page Size -->
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Page Size</label>
+                <select id="pageSize" class="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 outline-none transition-colors">
+                    <option value="letter" selected>Letter (8.5" x 11")</option>
+                    <option value="legal">Legal (8.5" x 14")</option>
+                    <option value="ledger">Ledger (11" x 17")</option>
+                    <option value="tabloid">Tabloid (11" x 17")</option>
+                    <option value="executive">Executive (7.25" x 10.5")</option>
+                    <option value="statement">Statement (5.5" x 8.5")</option>
+                    <option value="a3">A3 (297 x 420 mm)</option>
+                    <option value="a4">A4 (210 x 297 mm)</option>
+                    <option value="a5">A5 (148 x 210 mm)</option>
+                    <option value="b4">B4 (250 x 353 mm)</option>
+                    <option value="b5">B5 (176 x 250 mm)</option>
+                    <option value="custom">Custom Size</option>
+                </select>
+            </div>
+
+            <!-- Custom Dimensions -->
+            <div id="customSizeGroup" class="flex gap-3 opacity-50 pointer-events-none transition-opacity">
+                <div class="flex-1">
+                    <label class="block text-xs font-medium text-gray-500 mb-1">Width</label>
+                    <div class="flex rounded-md shadow-sm">
+                        <input type="number" id="pageWidth" value="8.5" step="0.1" class="w-full rounded-l-md border border-gray-300 p-2 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none">
+                        <span class="inline-flex items-center rounded-r-md border border-l-0 border-gray-300 bg-gray-50 px-3 text-sm text-gray-500 dimUnit">in</span>
+                    </div>
+                </div>
+                <div class="flex-1">
+                    <label class="block text-xs font-medium text-gray-500 mb-1">Height</label>
+                    <div class="flex rounded-md shadow-sm">
+                        <input type="number" id="pageHeight" value="11" step="0.1" class="w-full rounded-l-md border border-gray-300 p-2 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none">
+                        <span class="inline-flex items-center rounded-r-md border border-l-0 border-gray-300 bg-gray-50 px-3 text-sm text-gray-500 dimUnit">in</span>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="border-gray-100">
+
+            <!-- Units -->
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Ruler Units</label>
+                <div class="flex rounded-md shadow-sm">
+                    <button id="unitInches" class="flex-1 bg-indigo-600 text-white border border-indigo-600 rounded-l-lg py-2 text-sm font-medium transition-colors">Inches</button>
+                    <button id="unitCm" class="flex-1 bg-white text-gray-700 border border-gray-300 rounded-r-lg py-2 text-sm font-medium hover:bg-gray-50 transition-colors">Centimeters</button>
+                </div>
+            </div>
+
+            <!-- Layout Options -->
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Ruler Layout</label>
+                <div class="space-y-4">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-gray-600">Horizontal Rulers</span>
+                            <span id="hCountVal" class="font-bold text-indigo-600">1</span>
+                        </div>
+                        <input type="range" id="hRulers" min="0" max="4" value="1" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-gray-600">Vertical Rulers</span>
+                            <span id="vCountVal" class="font-bold text-indigo-600">1</span>
+                        </div>
+                        <input type="range" id="vRulers" min="0" max="4" value="1" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                    </div>
+                </div>
+            </div>
+            
+            <hr class="border-gray-100">
+            
+            <!-- Aesthetic Options -->
+            <label class="flex items-center space-x-3 cursor-pointer group">
+                <input type="checkbox" id="drawGrid" class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 cursor-pointer transition duration-150 ease-in-out">
+                <span class="text-sm font-medium text-gray-700 group-hover:text-indigo-600 transition-colors">Include full page grid</span>
+            </label>
+
+        </div>
+
+        <div class="p-6 border-t border-gray-100 bg-gray-50 flex flex-col gap-3 shrink-0">
+            <button id="exportPNG" class="w-full bg-white border border-gray-300 text-gray-700 font-semibold py-2.5 px-4 rounded-lg shadow-sm hover:bg-gray-50 hover:text-indigo-600 transition-all flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clip-rule="evenodd" />
+                </svg>
+                Export PNG
+            </button>
+            <button id="exportPDF" class="w-full bg-indigo-600 border border-transparent text-white font-semibold py-2.5 px-4 rounded-lg shadow-md hover:bg-indigo-700 transition-all flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5 6a1 1 0 10-2 0v3.586l-1.293-1.293a1 1 0 10-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 11.586V8z" clip-rule="evenodd" />
+                </svg>
+                Export PDF
+            </button>
+        </div>
+    </aside>
+
+    <main class="flex-1 h-1/2 md:h-full canvas-bg overflow-auto flex items-center justify-center p-4 md:p-12 relative shadow-inner">
+        <div id="toast" class="absolute top-6 right-6 bg-gray-900 text-white px-4 py-2 rounded shadow-lg transform transition-all duration-300 translate-y-[-150%] opacity-0 z-50">
+            Export successful!
+        </div>
+        
+        <canvas id="rulerCanvas" class="bg-white shadow-2xl transition-transform duration-300 object-contain w-auto h-auto max-w-full max-h-full"></canvas>
+    </main>
+
+    <script>
+        // Constants for exact scale representation
+        const DPI = 96; // Standard web CSS DPI
+        const MM_PER_INCH = 25.4;
+        
+        // Page preset sizes in inches (Width, Height)
+        const PRESETS = {
+            'letter': [8.5, 11],
+            'legal': [8.5, 14],
+            'ledger': [11, 17],
+            'tabloid': [11, 17],
+            'executive': [7.25, 10.5],
+            'statement': [5.5, 8.5],
+            'a3': [11.6929, 16.5354],
+            'a4': [8.2677, 11.6929],
+            'a5': [5.8268, 8.2677],
+            'b4': [9.8425, 13.8976],
+            'b5': [6.9291, 9.8425]
+        };
+
+        // State variables
+        let state = {
+            unit: 'in', // 'in' or 'cm' for rulers
+            pageSize: 'letter',
+            customW: 8.5,
+            customH: 11,
+            hRulers: 1,
+            vRulers: 1,
+            drawGrid: false
+        };
+
+        // DOM Elements
+        const canvas = document.getElementById('rulerCanvas');
+        const ctx = canvas.getContext('2d');
+        const pageSelect = document.getElementById('pageSize');
+        const customSizeGroup = document.getElementById('customSizeGroup');
+        const pageWidthInput = document.getElementById('pageWidth');
+        const pageHeightInput = document.getElementById('pageHeight');
+        const dimUnits = document.querySelectorAll('.dimUnit');
+        const unitInchesBtn = document.getElementById('unitInches');
+        const unitCmBtn = document.getElementById('unitCm');
+        const hRulerInput = document.getElementById('hRulers');
+        const vRulerInput = document.getElementById('vRulers');
+        const hCountVal = document.getElementById('hCountVal');
+        const vCountVal = document.getElementById('vCountVal');
+        const drawGridCheck = document.getElementById('drawGrid');
+        
+        
+        // Setup initial listeners
+        pageSelect.addEventListener('change', (e) => {
+            state.pageSize = e.target.value;
+            if (state.pageSize === 'custom') {
+                customSizeGroup.classList.remove('opacity-50', 'pointer-events-none');
+            } else {
+                customSizeGroup.classList.add('opacity-50', 'pointer-events-none');
+                let preset = PRESETS[state.pageSize];
+                
+                // Convert preset (in inches) to current active display unit for inputs
+                let displayW = state.unit === 'in' ? preset[0] : (preset[0] * 2.54);
+                let displayH = state.unit === 'in' ? preset[1] : (preset[1] * 2.54);
+                
+                pageWidthInput.value = displayW.toFixed(2);
+                pageHeightInput.value = displayH.toFixed(2);
+                state.customW = displayW;
+                state.customH = displayH;
+            }
+            updateCanvas();
+        });
+
+        pageWidthInput.addEventListener('input', (e) => {
+            state.customW = parseFloat(e.target.value) || 1;
+            updateCanvas();
+        });
+
+        pageHeightInput.addEventListener('input', (e) => {
+            state.customH = parseFloat(e.target.value) || 1;
+            updateCanvas();
+        });
+
+        const setUnit = (unit) => {
+            if(state.unit === unit) return;
+            
+            // Convert existing custom dimensions if we change unit type
+            if (unit === 'cm' && state.unit === 'in') {
+                state.customW = state.customW * 2.54;
+                state.customH = state.customH * 2.54;
+            } else if (unit === 'in' && state.unit === 'cm') {
+                state.customW = state.customW / 2.54;
+                state.customH = state.customH / 2.54;
+            }
+            
+            state.unit = unit;
+            pageWidthInput.value = state.customW.toFixed(2);
+            pageHeightInput.value = state.customH.toFixed(2);
+            
+            dimUnits.forEach(el => el.textContent = unit);
+            
+            if (unit === 'in') {
+                unitInchesBtn.className = "flex-1 bg-indigo-600 text-white border border-indigo-600 rounded-l-lg py-2 text-sm font-medium transition-colors";
+                unitCmBtn.className = "flex-1 bg-white text-gray-700 border border-gray-300 rounded-r-lg py-2 text-sm font-medium hover:bg-gray-50 transition-colors";
+            } else {
+                unitCmBtn.className = "flex-1 bg-indigo-600 text-white border border-indigo-600 rounded-r-lg py-2 text-sm font-medium transition-colors";
+                unitInchesBtn.className = "flex-1 bg-white text-gray-700 border border-gray-300 rounded-l-lg py-2 text-sm font-medium hover:bg-gray-50 transition-colors";
+            }
+            updateCanvas();
+        };
+
+        unitInchesBtn.addEventListener('click', () => setUnit('in'));
+        unitCmBtn.addEventListener('click', () => setUnit('cm'));
+
+        hRulerInput.addEventListener('input', (e) => {
+            state.hRulers = parseInt(e.target.value);
+            hCountVal.textContent = state.hRulers;
+            updateCanvas();
+        });
+
+        vRulerInput.addEventListener('input', (e) => {
+            state.vRulers = parseInt(e.target.value);
+            vCountVal.textContent = state.vRulers;
+            updateCanvas();
+        });
+        
+        drawGridCheck.addEventListener('change', (e) => {
+            state.drawGrid = e.target.checked;
+            updateCanvas();
+        });
+
+
+        // Helper to convert inches/cm to pixels
+        const toPx = (val) => {
+            if (state.unit === 'in') return val * DPI;
+            return (val / 2.54) * DPI; 
+        };
+
+        const drawCanvas = () => {
+            // Determine dimensions in inches first (as base standard)
+            let wInches, hInches;
+            if (state.pageSize === 'custom') {
+                wInches = state.unit === 'in' ? state.customW : state.customW / 2.54;
+                hInches = state.unit === 'in' ? state.customH : state.customH / 2.54;
+            } else {
+                wInches = PRESETS[state.pageSize][0];
+                hInches = PRESETS[state.pageSize][1];
+            }
+
+            // Convert to absolute pixel size
+            const wPx = Math.round(wInches * DPI);
+            const hPx = Math.round(hInches * DPI);
+
+            canvas.width = wPx;
+            canvas.height = hPx;
+
+            // Fill white background
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, wPx, hPx);
+
+            // Draw full grid if requested
+            if (state.drawGrid) {
+                drawFullGrid(wPx, hPx);
+            }
+
+            // Determine Layout and Positions
+            const thickness = 96; // 1 inch thickness for the ruler UI block itself
+            
+            let hRulerData = [];
+            if (state.hRulers >= 1) hRulerData.push({ y: 0, dir: 1, min: 0, max: thickness, index: 0 });
+            if (state.hRulers > 2) {
+                const step = hPx / (state.hRulers - 1);
+                for (let i = 1; i < state.hRulers - 1; i++) {
+                    let y = Math.round(step * i);
+                    hRulerData.push({ y: y, dir: 1, min: y, max: y + thickness, index: i });
+                }
+            }
+            if (state.hRulers >= 2) {
+                hRulerData.push({ y: hPx, dir: -1, min: hPx - thickness, max: hPx, index: state.hRulers - 1 });
+            }
+
+            let vRulerData = [];
+            if (state.vRulers >= 1) vRulerData.push({ x: 0, dir: 1, min: 0, max: thickness, index: 0 });
+            if (state.vRulers > 2) {
+                const step = wPx / (state.vRulers - 1);
+                for (let i = 1; i < state.vRulers - 1; i++) {
+                    let x = Math.round(step * i);
+                    vRulerData.push({ x: x, dir: 1, min: x, max: x + thickness, index: i });
+                }
+            }
+            if (state.vRulers >= 2) {
+                vRulerData.push({ x: wPx, dir: -1, min: wPx - thickness, max: wPx, index: state.vRulers - 1 });
+            }
+
+            // Draw horizontal rulers
+            hRulerData.forEach(data => {
+                drawHRuler(data.y, data.dir, wPx, data.index, vRulerData);
+            });
+
+            // Draw vertical rulers
+            vRulerData.forEach(data => {
+                drawVRuler(data.x, data.dir, hPx, data.index, hRulerData);
+            });
+        };
+
+        const drawFullGrid = (wPx, hPx) => {
+            ctx.beginPath();
+            ctx.strokeStyle = '#e2e8f0'; // Light slate grid
+            ctx.lineWidth = 1;
+
+            if (state.unit === 'in') {
+                const step = DPI / 8; // 1/8 inch grid
+                for (let x = 0; x <= wPx; x += step) {
+                    ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, hPx);
+                }
+                for (let y = 0; y <= hPx; y += step) {
+                    ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(wPx, Math.round(y) + 0.5);
+                }
+            } else {
+                const step = (DPI / 25.4) * 5; // 5 mm grid
+                for (let x = 0; x <= wPx; x += step) {
+                    ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, hPx);
+                }
+                for (let y = 0; y <= hPx; y += step) {
+                    ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(wPx, Math.round(y) + 0.5);
+                }
+            }
+            ctx.stroke();
+        };
+
+        // direction: 1 for pointing down (top of page), -1 for pointing up (bottom of page)
+        const drawHRuler = (startY, direction, lengthPx, hIndex, vRulerData = []) => {
+            const thickness = 96;
+            ctx.save();
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1;
+            ctx.fillStyle = '#000000';
+            ctx.font = '16px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            
+            if (direction === 1) {
+                ctx.textBaseline = 'top';
+            } else {
+                ctx.textBaseline = 'bottom';
+            }
+
+            // Draw baseline
+            let baseLineY = direction === 1 ? startY : startY;
+            ctx.moveTo(0, baseLineY + 0.5);
+            ctx.lineTo(lengthPx, baseLineY + 0.5);
+
+            if (state.unit === 'in') {
+                // Inches tick logic
+                const maxInches = Math.ceil(lengthPx / DPI);
+                for(let inch = 0; inch <= maxInches; inch++) {
+                    for(let sub = 0; sub < 16; sub++) {
+                        let px = (inch + sub/16) * DPI;
+                        if (px > lengthPx) break;
+                        
+                        // Prevent overlap drawing based on alternating logic
+                        let skipTick = false;
+                        for (let vData of vRulerData) {
+                            if (px >= vData.min && px <= vData.max) {
+                                let verticalWins = (hIndex + vData.index) % 2 === 0;
+                                if (verticalWins) {
+                                    skipTick = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (skipTick) continue;
+                        
+                        let tickLen = 8;
+                        if (sub === 0) tickLen = 50;       // 1 in
+                        else if (sub === 8) tickLen = 35;  // 1/2 in
+                        else if (sub % 4 === 0) tickLen = 24; // 1/4 in
+                        else if (sub % 2 === 0) tickLen = 14; // 1/8 in
+                        
+                        let tickEnd = baseLineY + (tickLen * direction);
+                        ctx.moveTo(Math.round(px) + 0.5, baseLineY);
+                        ctx.lineTo(Math.round(px) + 0.5, tickEnd);
+
+                        if (sub === 0 && inch > 0) {
+                            let textY = direction === 1 ? baseLineY + 55 : baseLineY - 55;
+                            ctx.fillText(inch.toString(), px, textY);
+                        }
+                    }
+                }
+            } else {
+                // Centimeters tick logic
+                const CM_PX = DPI / 2.54;
+                const maxCm = Math.ceil(lengthPx / CM_PX);
+                for(let cm = 0; cm <= maxCm; cm++) {
+                    for(let mm = 0; mm < 10; mm++) {
+                        let px = (cm + mm/10) * CM_PX;
+                        if (px > lengthPx) break;
+                        
+                        // Prevent overlap drawing based on alternating logic
+                        let skipTick = false;
+                        for (let vData of vRulerData) {
+                            if (px >= vData.min && px <= vData.max) {
+                                let verticalWins = (hIndex + vData.index) % 2 === 0;
+                                if (verticalWins) {
+                                    skipTick = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (skipTick) continue;
+                        
+                        let tickLen = 12; // 1 mm
+                        if (mm === 0) tickLen = 50;      // 1 cm
+                        else if (mm === 5) tickLen = 30; // 5 mm
+
+                        let tickEnd = baseLineY + (tickLen * direction);
+                        ctx.moveTo(Math.round(px) + 0.5, baseLineY);
+                        ctx.lineTo(Math.round(px) + 0.5, tickEnd);
+
+                        if (mm === 0 && cm > 0) {
+                            let textY = direction === 1 ? baseLineY + 55 : baseLineY - 55;
+                            ctx.fillText(cm.toString(), px, textY);
+                        }
+                    }
+                }
+            }
+            
+            // Draw bounds line at thickness
+            let boundLine = direction === 1 ? startY + thickness : startY - thickness;
+            ctx.moveTo(0, boundLine + 0.5);
+            ctx.lineTo(lengthPx, boundLine + 0.5);
+
+            ctx.stroke();
+            ctx.restore();
+        };
+
+        // direction: 1 for pointing right (left of page), -1 for pointing left (right of page)
+        const drawVRuler = (startX, direction, lengthPx, vIndex, hRulerData = []) => {
+             const thickness = 96;
+            ctx.save();
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1;
+            ctx.fillStyle = '#000000';
+            ctx.font = '16px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            // Draw baseline
+            let baseLineX = direction === 1 ? startX : startX;
+            ctx.moveTo(baseLineX + 0.5, 0);
+            ctx.lineTo(baseLineX + 0.5, lengthPx);
+
+            if (state.unit === 'in') {
+                const maxInches = Math.ceil(lengthPx / DPI);
+                for(let inch = 0; inch <= maxInches; inch++) {
+                    for(let sub = 0; sub < 16; sub++) {
+                        let py = (inch + sub/16) * DPI;
+                        if (py > lengthPx) break;
+                        
+                        // Prevent overlap drawing based on alternating logic
+                        let skipTick = false;
+                        for (let hData of hRulerData) {
+                            if (py >= hData.min && py <= hData.max) {
+                                let verticalWins = (hData.index + vIndex) % 2 === 0;
+                                if (!verticalWins) { // Horizontal wins here, so Vertical skips
+                                    skipTick = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (skipTick) continue;
+                        
+                        let tickLen = 8;
+                        if (sub === 0) tickLen = 50;       // 1 in
+                        else if (sub === 8) tickLen = 35;  // 1/2 in
+                        else if (sub % 4 === 0) tickLen = 24; // 1/4 in
+                        else if (sub % 2 === 0) tickLen = 14; // 1/8 in
+                        
+                        let tickEnd = baseLineX + (tickLen * direction);
+                        ctx.moveTo(baseLineX, Math.round(py) + 0.5);
+                        ctx.lineTo(tickEnd, Math.round(py) + 0.5);
+
+                        if (sub === 0 && inch > 0) {
+                            ctx.save();
+                            let textX = direction === 1 ? baseLineX + 65 : baseLineX - 65;
+                            ctx.translate(textX, py);
+                            ctx.rotate(direction === 1 ? -Math.PI/2 : Math.PI/2);
+                            ctx.fillText(inch.toString(), 0, 0);
+                            ctx.restore();
+                        }
+                    }
+                }
+            } else {
+                const CM_PX = DPI / 2.54;
+                const maxCm = Math.ceil(lengthPx / CM_PX);
+                for(let cm = 0; cm <= maxCm; cm++) {
+                    for(let mm = 0; mm < 10; mm++) {
+                        let py = (cm + mm/10) * CM_PX;
+                        if (py > lengthPx) break;
+                        
+                        // Prevent overlap drawing based on alternating logic
+                        let skipTick = false;
+                        for (let hData of hRulerData) {
+                            if (py >= hData.min && py <= hData.max) {
+                                let verticalWins = (hData.index + vIndex) % 2 === 0;
+                                if (!verticalWins) { // Horizontal wins here, so Vertical skips
+                                    skipTick = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (skipTick) continue;
+                        
+                        let tickLen = 12; // 1 mm
+                        if (mm === 0) tickLen = 50;      // 1 cm
+                        else if (mm === 5) tickLen = 30; // 5 mm
+
+                        let tickEnd = baseLineX + (tickLen * direction);
+                        ctx.moveTo(baseLineX, Math.round(py) + 0.5);
+                        ctx.lineTo(tickEnd, Math.round(py) + 0.5);
+
+                        if (mm === 0 && cm > 0) {
+                            ctx.save();
+                            let textX = direction === 1 ? baseLineX + 65 : baseLineX - 65;
+                            ctx.translate(textX, py);
+                            ctx.rotate(direction === 1 ? -Math.PI/2 : Math.PI/2);
+                            ctx.fillText(cm.toString(), 0, 0);
+                            ctx.restore();
+                        }
+                    }
+                }
+            }
+            
+            // Draw bounds line at thickness
+            let boundLine = direction === 1 ? startX + thickness : startX - thickness;
+            ctx.moveTo(boundLine + 0.5, 0);
+            ctx.lineTo(boundLine + 0.5, lengthPx);
+
+            ctx.stroke();
+            ctx.restore();
+        };
+
+        const updateCanvas = () => {
+            // Give a small delay to debounce if typing
+            clearTimeout(window.drawTimeout);
+            window.drawTimeout = setTimeout(() => {
+                drawCanvas();
+            }, 50);
+        };
+
+
+        const showToast = (msg) => {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('translate-y-[-150%]', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-[-150%]', 'opacity-0');
+            }, 3000);
+        };
+
+        document.getElementById('exportPNG').addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = `Precise_Ruler_${state.pageSize}_${state.unit}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast("PNG Exported Successfully!");
+        });
+
+        document.getElementById('exportPDF').addEventListener('click', () => {
+            const { jsPDF } = window.jspdf;
+            
+            const wInches = canvas.width / DPI;
+            const hInches = canvas.height / DPI;
+            const orientation = wInches > hInches ? 'l' : 'p';
+            
+            // Create PDF with physical inch dimensions to guarantee true-to-life 100% scale print
+            const doc = new jsPDF({
+                orientation: orientation,
+                unit: 'in',
+                format: [wInches, hInches]
+            });
+            
+            const imgData = canvas.toDataURL('image/png');
+            // Place at 0,0, exact page dimensions
+            doc.addImage(imgData, 'PNG', 0, 0, wInches, hInches);
+            doc.save(`Precise_Ruler_${state.pageSize}_${state.unit}.pdf`);
+            showToast("PDF Exported Successfully!");
+        });
+
+        // Initial setup
+        updateCanvas();
+
+    </script>
+</body>
+</html>
